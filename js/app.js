@@ -304,7 +304,7 @@ function formOrg(o){
       <p class="small" style="margin:6px 0 0">As cores com ponto branco já são usadas por outra organização. No modo escuro o site usa um tom mais claro da mesma cor.</p></div>
   </div>`;
 }
-function prevOrg(){const n=($('#onome')||{}).value||'…',a=(document.querySelector('input[name=oart]:checked')||{}).value||'a';const p=$('#oprev');if(p)p.textContent=`Vai aparecer assim: “Presidente ${DA_ART[a]} ${n.trim()||'…'}”.`}
+function prevOrg(){const n=($('#onome')||{}).value||'…',a=(document.querySelector('input[name=oart]:checked')||{}).value||'a';const p=$('#oprev');if(p)p.textContent=`Vai aparecer assim: “Líder ${DA_ART[a]} ${n.trim()||'…'}”.`}
 function lerFormOrg(){
   const nome=$('#onome').value.replace(/\s+/g,' ').trim(),artigo=(document.querySelector('input[name=oart]:checked')||{}).value||'a',cv=((document.querySelector('input[name=ocor]:checked')||{}).value||'').split('|');
   if(nome.length<2){$('#qerr').textContent='Escreva o nome da organização.';$('#onome').focus();return null}
@@ -1223,7 +1223,7 @@ function quemSou(){
   const p=papel(),org=minhaAprov&&minhaAprov.status==='aprovado'&&ORG[minhaAprov.org]?minhaAprov.org:'';
   const completo=(meuCad&&meuCad.nome)||(membros[myId]&&membros[myId].nome)||meNome||(meEmail?meEmail.split('@')[0]:'');
   const nome=nomeCurto(completo);
-  const pres=org?`Presidente ${daOrg(org)}`:'';
+  const pres=org?`Líder ${daOrg(org)}`:'';
   let tit;
   if(p==='admin')tit=pres?pres+' · Administrador':(isDono?'Administrador da agenda':'Administrador');
   else if(p==='aprovado')tit=pres;
