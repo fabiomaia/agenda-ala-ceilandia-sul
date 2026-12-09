@@ -24,7 +24,6 @@ const COR = '#163f3a';
 const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const SEMANA = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
 const ORGS = {primaria:'Primária',socorro:'Sociedade de Socorro',elderes:'Quórum de Élderes',rapazes:'Rapazes',mocas:'Moças',escola:'Escola Dominical'};
-const DA = {primaria:'da',socorro:'da',elderes:'do',rapazes:'dos',mocas:'das',escola:'da'};
 const FEM = ['primaria','socorro','mocas'];
 const ESPACOS = {capela:'Capela',salao:'Salão cultural',salas:'Salas de aula',cozinha:'Cozinha',patio:'Área externa',batisterio:'Batistério'};
 const ORGS_TODAS = Object.assign({estaca:'Estaca Ceilândia', geral:'Igreja Geral'}, ORGS);
@@ -303,7 +302,29 @@ function config_() {
   const url = (t.match(/SUPABASE_URL\s*:\s*["']([^"']+)["']/) || [])[1];
   const key = (t.match(/SUPABASE_KEY\s*:\s*["']([^"']+)["']/) || [])[1];
   if (!url || !key) throw new Error('Não consegui ler o config.js do site.');
-  return {url: url.replace(/\/$/, ''), key: key};
+  const c = {url: url.replace(/\/$/, ''), key: key};
+  carregarOrgs_(c);
+  return c;
+}
+
+// Nomes das organizações vêm do site (o administrador pode criar e renomear).
+// Se não responder, ficam os nomes padrão acima.
+let orgsCarregadas_ = false;
+function carregarOrgs_(c) {
+  if (orgsCarregadas_) return;
+  try {
+    const r = UrlFetchApp.fetch(c.url + '/rest/v1/organizacoes?select=chave,nome', {
+      muteHttpExceptions: true, headers: {apikey: c.key, Authorization: 'Bearer ' + c.key}
+    });
+    if (r.getResponseCode() >= 300) return;
+    (JSON.parse(r.getContentText()) || []).forEach(function (o) {
+      if (!o || !/^[a-z][a-z0-9-]{1,30}$/.test(o.chave) || !o.nome) return;
+      const n = String(o.nome).slice(0, 60);
+      ORGS_TODAS[o.chave] = n;
+      if (o.chave !== 'estaca' && o.chave !== 'geral') ORGS[o.chave] = n;
+    });
+    orgsCarregadas_ = true;
+  } catch (e) {}
 }
 
 function chave_() {
