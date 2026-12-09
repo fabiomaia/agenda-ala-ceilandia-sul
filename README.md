@@ -20,6 +20,7 @@ Funciona com **Supabase** (banco de dados PostgreSQL + login por e-mail e Google
 | `supabase/migracao.sql` | Traz a atividade que já estava marcada na versão do Claude. |
 | `supabase/tornar-dono.sql` | Torna você o administrador principal (dono). |
 | `supabase/planejamento.sql` | Planejamento, relatórios, verbas, espaços e resumo semanal. |
+| `supabase/organizacoes-admin.sql` | Organizações gerenciadas pelo administrador (criar, renomear, mudar a cor, desativar, excluir). |
 | `api/agenda.js` | Agenda para assinar no celular (formato .ics). |
 | `apps-script/Lembretes.gs` | Robô de e-mails (lembretes, “Como foi?” e resumo semanal), roda na conta Google do dono. |
 
@@ -129,10 +130,11 @@ Quando mudar `apps-script/Lembretes.gs`, cole o código novo no projeto do Apps 
 | 🗓️ Resumo semanal | Robô de e-mails (`apps-script/Lembretes.gs`) | Domingo às 7h, para os administradores. Rode `instalar` de novo depois de atualizar o código do robô. |
 | 📱 App no celular | `manifest.webmanifest`, `publico/manifest.webmanifest`, `sw.js`, pasta `icones/` | Site dos líderes e página pública podem ser instalados na tela inicial (Android: “Instalar app”; iPhone: Safari → Compartilhar → Adicionar à Tela de Início). Sem internet, mostram a última cópia salva no aparelho, só para consulta. |
 | ☁️ Cópia de segurança automática | `apps-script/Lembretes.gs` (função `fazerBackup`) e `supabase/backup.sql` | Domingo às 6h o robô salva todos os dados num .json na pasta “Agenda da Ala - cópias de segurança” do Google Drive do dono e guarda as 12 últimas. A data da última cópia aparece em Membros. |
+| 🏷️ Organizações | Menu **Por organização** → “Gerenciar organizações” (só administradores) e `supabase/organizacoes-admin.sql` | Criar, renomear, mudar a cor, desativar e excluir. Desativar esconde a organização das opções novas sem apagar nada; excluir só é possível quando ela não tem atividades nem líderes. Estaca e Igreja Geral podem ser desativadas, mas não excluídas. |
 | 🧭 Tour pelo site | Botão “Fazer tour”, ao lado de “Sair” | Aparece sozinho no primeiro acesso de cada líder ou administrador aprovado. |
 | ✉️ Entrar sem senha | Tela de login | Link de acesso por e-mail. O e-mail gratuito do Supabase tem limite baixo por hora; para mais envios, configure um SMTP próprio em Authentication → Emails. |
 
-Banco de dados: rode `supabase/planejamento.sql` uma vez (já incluído no fim do `schema.sql`).
+Banco de dados: rode `supabase/planejamento.sql` e `supabase/organizacoes-admin.sql` uma vez (já incluídos no fim do `schema.sql`).
 
 ## Problemas comuns
 | O que aparece | O que fazer |
