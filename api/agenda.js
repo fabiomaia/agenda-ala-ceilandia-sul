@@ -1,13 +1,25 @@
 // Agenda para assinar no Google Agenda, no iPhone ou no Outlook (formato iCalendar).
 //   /agenda.ics            → todas as atividades com data
 //   /agenda/primaria.ics   → só a Primária, mais a Estaca e a Igreja Geral
+//   (vale para qualquer organização cadastrada pelo administrador)
 // Usa só a chave pública do site e a função calendario_publico (a mesma da página pública).
 const SITE = 'https://calendario-ala-ceilandia-sul.vercel.app';
-const ORGS = {
+// Nomes de reserva, se a tabela de organizações não responder.
+const PADRAO = {
   primaria: 'Primária', socorro: 'Sociedade de Socorro', elderes: 'Quórum de Élderes', rapazes: 'Rapazes',
   mocas: 'Moças', escola: 'Escola Dominical', estaca: 'Estaca Ceilândia', geral: 'Igreja Geral'
 };
 const ESPECIAIS = ['estaca', 'geral'];
+
+// As organizações vêm do banco: o administrador pode criar e renomear.
+async function nomesOrgs(c) {
+  try {
+    const l = await supa(c, '/rest/v1/organizacoes?select=chave,nome');
+    const m = {};
+    for (const o of l || []) if (o && /^[a-z][a-z0-9-]{1,30}$/.test(o.chave) && o.nome) m[o.chave] = String(o.nome).slice(0, 60);
+    return Object.keys(m).length ? m : PADRAO;
+  } catch (e) { return PADRAO; }
+}
 
 let cfg = null;
 async function config() {
@@ -46,7 +58,7 @@ function dobra(linha) {
   return out.join('\r\n');
 }
 
-function montar(ano, lista, org) {
+function montar(ano, lista, org, ORGS = PADRAO) {
   const agora = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const nomeCal = 'Ala Ceilândia Sul ' + ano + (org ? ' · ' + ORGS[org] : '');
   const L = [
@@ -87,19 +99,20 @@ module.exports = async (req, res) => {
   try {
     const q = new URL(req.url, 'https://x').searchParams;
     let org = String(q.get('org') || '').toLowerCase().replace(/\.ics$/, '');
-    if (org && !ORGS[org]) { res.statusCode = 404; res.setHeader('Content-Type', 'text/plain; charset=utf-8'); return res.end('Organização desconhecida.'); }
     const c = await config();
-    const [cf, lista] = await Promise.all([
+    const [cf, lista, ORGS] = await Promise.all([
       supa(c, '/rest/v1/config?select=valor&chave=eq.ano'),
-      supa(c, '/rest/v1/rpc/calendario_publico', {})
+      supa(c, '/rest/v1/rpc/calendario_publico', {}),
+      nomesOrgs(c)
     ]);
+    if (org && !ORGS[org]) { res.statusCode = 404; res.setHeader('Content-Type', 'text/plain; charset=utf-8'); return res.end('Organização desconhecida.'); }
     const ano = Number(cf && cf[0] && cf[0].valor) || new Date().getFullYear();
     const sel = (lista || []).filter(a => !org || a.org === org || (!ESPECIAIS.includes(org) && ESPECIAIS.includes(a.org)));
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
     res.setHeader('Content-Disposition', 'inline; filename="agenda-ala-ceilandia-sul' + (org ? '-' + org : '') + '.ics"');
     res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=3600');
-    res.end(montar(ano, sel, org));
+    res.end(montar(ano, sel, org, ORGS));
   } catch (e) {
     res.statusCode = 502;
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
