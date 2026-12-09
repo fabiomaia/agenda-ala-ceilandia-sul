@@ -2,9 +2,21 @@
 const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const AB=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const SEM=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-const ORGS=[{k:'primaria',n:'Primária'},{k:'socorro',n:'Sociedade de Socorro'},{k:'elderes',n:'Quórum de Élderes'},{k:'rapazes',n:'Rapazes'},{k:'mocas',n:'Moças'},{k:'escola',n:'Escola Dominical'},{k:'estaca',n:'Estaca Ceilândia'},{k:'geral',n:'Igreja Geral'}];
+const ORGS=[{k:'primaria',n:'Primária',a:'a'},{k:'socorro',n:'Sociedade de Socorro',a:'a'},{k:'elderes',n:'Quórum de Élderes',a:'o'},{k:'rapazes',n:'Rapazes',a:'os'},{k:'mocas',n:'Moças',a:'as'},{k:'escola',n:'Escola Dominical',a:'a'},{k:'estaca',n:'Estaca Ceilândia',a:'a'},{k:'geral',n:'Igreja Geral',a:'a'}].map(o=>({...o,ativa:true}));
 const ORG=Object.fromEntries(ORGS.map(o=>[o.k,o]));
-const ARTG={primaria:'a',socorro:'a',elderes:'o',rapazes:'os',mocas:'as',escola:'a',estaca:'a',geral:'a'};
+const ARTG=Object.fromEntries(ORGS.map(o=>[o.k,o.a]));
+// As organizações vêm do banco (o administrador pode criar, renomear e desativar).
+function normOrg(r){if(!r)return null;const k=String(r.chave||'');if(!/^[a-z][a-z0-9-]{1,30}$/.test(k))return null;
+  const hx=v=>/^#[0-9a-f]{6}$/i.test(v||'')?String(v).toLowerCase():null,c=hx(r.cor),ce=hx(r.cor_escura),n=String(r.nome||'').replace(/[<>&"]/g,'').trim().slice(0,60);
+  if(!n||!c||!ce)return null;return{k,n,a:['a','o','as','os'].includes(r.artigo)?r.artigo:'a',c,ce,ativa:r.ativa!==false,ordem:Number(r.ordem)||50}}
+function aplicarOrgs(rows,salvar){
+  const l=(Array.isArray(rows)?rows:[]).map(normOrg).filter(Boolean).sort((x,y)=>x.ordem-y.ordem||x.n.localeCompare(y.n,'pt-BR'));if(!l.length)return false;
+  ORGS.length=0;ORGS.push(...l);[ORG,ARTG].forEach(m=>{for(const k in m)delete m[k]});ORGS.forEach(o=>{ORG[o.k]=o;ARTG[o.k]=o.a});
+  let st=document.getElementById('orgcss');if(!st){st=document.createElement('style');st.id='orgcss';document.head.appendChild(st)}
+  const cl=ORGS.map(o=>`--o-${o.k}:${o.c}`).join(';'),ce=ORGS.map(o=>`--o-${o.k}:${o.ce}`).join(';');
+  st.textContent=`:root{${cl}}@media screen and (prefers-color-scheme:dark){:root:not([data-theme=light]){${ce}}}@media screen{:root[data-theme=dark]{${ce}}}@media print{:root,:root[data-theme=dark]{${cl}}}`+ORGS.map(o=>`.o-${o.k}{--c:var(--o-${o.k})}`).join('');
+  if(salvar)try{localStorage.setItem('agenda-orgs',JSON.stringify(rows))}catch(e){}
+  return true}
 const aOrg=k=>ARTG[k]+' '+ORG[k].n,daOrg=k=>({a:'da',o:'do',os:'dos',as:'das'})[ARTG[k]]+' '+ORG[k].n,naOrg=k=>({a:'na',o:'no',os:'nos',as:'nas'})[ARTG[k]]+' '+ORG[k].n;
 let ANO=2027;const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,8 +25,15 @@ const plural=(n,a,b)=>n===1?`1 ${a}`:`${n} ${b}`;
 const CFG=window.AGENDA_CONFIG||{};
 const ok=typeof CFG.SUPABASE_URL==='string'&&/^https:\/\/[a-z0-9]{15,}\.supabase\.co\/?$/.test(CFG.SUPABASE_URL)&&typeof CFG.SUPABASE_KEY==='string'&&CFG.SUPABASE_KEY.length>20;
 const sb=ok&&window.supabase?window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}):null;
-let acts=[],carregou=false,filtro=new URLSearchParams(location.search).get('org');if(!ORG[filtro])filtro='todas';
-$('#legend').innerHTML=ORGS.map(o=>`<span class="leg o-${o.k}"><i></i>${o.n}</span>`).join('');
+const orgUrl=new URLSearchParams(location.search).get('org');
+let acts=[],carregou=false,filtro=orgUrl,orgsOk=false;
+try{const c=JSON.parse(localStorage.getItem('agenda-orgs')||'null');if(c)aplicarOrgs(c,false)}catch(e){}
+if(!ORG[filtro])filtro='todas';
+const orgsVis=()=>ORGS.filter(o=>o.ativa||o.k===filtro||acts.some(a=>a.org===o.k));
+function pintaOrgs(){
+  $('#legend').innerHTML=orgsVis().map(o=>`<span class="leg o-${o.k}"><i></i>${o.n}</span>`).join('');
+  const sel=$('#aorg'),v=sel.value;sel.innerHTML='<option value="">Todas as organizações</option>'+ORGS.filter(o=>o.k!=='estaca'&&o.k!=='geral'&&o.ativa).map(o=>`<option value="${o.k}">${o.n}</option>`).join('');if(ORG[v])sel.value=v}
+pintaOrgs();
 const ferCache={};
 function feriados(y){
   if(ferCache[y])return ferCache[y];
@@ -26,7 +45,6 @@ function feriados(y){
   return ferCache[y]=out}
 const feriado=(m,d)=>feriados(ANO)[m+'-'+d]||null;
 const icsUrl=org=>location.origin+(org?'/agenda/'+org+'.ics':'/agenda.ics');
-$('#aorg').innerHTML='<option value="">Todas as organizações</option>'+ORGS.filter(o=>o.k!=='estaca'&&o.k!=='geral').map(o=>`<option value="${o.k}">${o.n}</option>`).join('');
 function pintaAss(){const w=icsUrl($('#aorg').value).replace(/^https?:/,'webcal:');$('#aical').href=w;$('#agoog').href='https://calendar.google.com/calendar/render?cid='+encodeURIComponent(w)}
 $('#aorg').addEventListener('change',pintaAss);
 $('#bassinar').addEventListener('click',()=>{$('#aorg').value=filtro!=='todas'&&filtro!=='estaca'&&filtro!=='geral'?filtro:'';pintaAss();const d=$('#dass');if(d.showModal)d.showModal();else d.setAttribute('open','')});
@@ -56,9 +74,10 @@ function clean(r){const m=Number(r.mes),d=Number(r.dia),org=ORG[r.org],nome=Stri
   return{id:String(r.id),mes:m,dia:d,horario:h,org:org.k,nome,detalhes:String(r.detalhes??'').slice(0,400)}}
 const wd=(m,d)=>SEM[new Date(ANO,m,d).getDay()].toLowerCase();
 function render(){
+  pintaOrgs();
   const cnt={};acts.forEach(a=>cnt[a.org]=(cnt[a.org]||0)+1);
   $('#chips').innerHTML=`<button type="button" class="chip" data-f="todas" aria-pressed="${filtro==='todas'}">Todas <small>${acts.length}</small></button>`+
-    ORGS.map(o=>`<button type="button" class="chip o-${o.k}" data-f="${o.k}" aria-pressed="${filtro===o.k}"><i></i>${o.n} <small>${cnt[o.k]||0}</small></button>`).join('');
+    orgsVis().map(o=>`<button type="button" class="chip o-${o.k}" data-f="${o.k}" aria-pressed="${filtro===o.k}"><i></i>${o.n} <small>${cnt[o.k]||0}</small></button>`).join('');
   const v=acts.filter(a=>filtro==='todas'||a.org===filtro);
   const now=new Date(),hoje=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   const prox=v.filter(a=>new Date(ANO,a.mes,a.dia)>=hoje).slice(0,3);
@@ -83,7 +102,9 @@ async function carregar(){
       $('#upd span').textContent='Sem internet · cópia de '+new Date(c.ts).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});render();return true}catch(e){return false}};
   if(!sb&&copia())return;
   if(!sb){$('#upd span').textContent='Calendário indisponível no momento.';$('#msg').innerHTML='<div class="msg">O site ainda não foi configurado (config.js).</div>';return}
-  try{const cf=await sb.from('config').select('chave,valor').eq('chave','ano').maybeSingle();const n=cf&&!cf.error&&cf.data?Number(cf.data.valor):NaN;if(Number.isInteger(n)&&n>=2026&&n<=2100&&n!==ANO){ANO=n;$('#ptit').textContent='Calendário de Atividades Ala Ceilândia Sul '+ANO;document.title='Calendário da Ala Ceilândia Sul '+ANO}
+  try{const [cf,og]=await Promise.all([sb.from('config').select('chave,valor').eq('chave','ano').maybeSingle(),sb.from('organizacoes').select('*').order('ordem')]);
+    if(og&&!og.error&&aplicarOrgs(og.data,true)){if(!orgsOk){orgsOk=true;if(orgUrl&&ORG[orgUrl])filtro=orgUrl}if(filtro!=='todas'&&!ORG[filtro])filtro='todas';pintaOrgs()}
+    const n=cf&&!cf.error&&cf.data?Number(cf.data.valor):NaN;if(Number.isInteger(n)&&n>=2026&&n<=2100&&n!==ANO){ANO=n;$('#ptit').textContent='Calendário de Atividades Ala Ceilândia Sul '+ANO;document.title='Calendário da Ala Ceilândia Sul '+ANO}
     const{data,error}=await sb.rpc('calendario_publico');if(error)throw error;
     acts=(data||[]).map(clean).filter(Boolean).sort((a,b)=>a.mes-b.mes||a.dia-b.dia||(a.horario||'99').localeCompare(b.horario||'99'));carregou=true;
     try{localStorage.setItem('pub-copia',JSON.stringify({ano:ANO,ts:Date.now(),data:data||[]}))}catch(e){}

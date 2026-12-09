@@ -2,11 +2,34 @@
 const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const AB=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 const SEM=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
-const ORGS=[{k:'primaria',n:'Primária'},{k:'socorro',n:'Sociedade de Socorro'},{k:'elderes',n:'Quórum de Élderes'},{k:'rapazes',n:'Rapazes'},{k:'mocas',n:'Moças'},{k:'escola',n:'Escola Dominical'},{k:'estaca',n:'Estaca Ceilândia'},{k:'geral',n:'Igreja Geral'}];
+const ORGS=[{k:'primaria',n:'Primária',a:'a',c:'#c98f00',ce:'#f0c040'},{k:'socorro',n:'Sociedade de Socorro',a:'a',c:'#8a4fa3',ce:'#c79be0'},{k:'elderes',n:'Quórum de Élderes',a:'o',c:'#2d62b3',ce:'#7fa8ec'},{k:'rapazes',n:'Rapazes',a:'os',c:'#2b8452',ce:'#6fcf97'},{k:'mocas',n:'Moças',a:'as',c:'#c8436f',ce:'#f08bb0'},{k:'escola',n:'Escola Dominical',a:'a',c:'#c25a24',ce:'#f19a66'},{k:'estaca',n:'Estaca Ceilândia',a:'a',c:'#0e7490',ce:'#5fc8de'},{k:'geral',n:'Igreja Geral',a:'a',c:'#475569',ce:'#a9b6c9'}].map((o,i)=>({...o,ativa:true,ordem:i}));
 const ESPECIAIS=['estaca','geral'],ehEspecial=k=>ESPECIAIS.includes(k);
 const ORG=Object.fromEntries(ORGS.map(o=>[o.k,o]));
-const ARTG={primaria:'a',socorro:'a',elderes:'o',rapazes:'os',mocas:'as',escola:'a',estaca:'a',geral:'a'};
+const ARTG=Object.fromEntries(ORGS.map(o=>[o.k,o.a]));
+const COR=Object.fromEntries(ORGS.map(o=>[o.k,o.c]));
 const ORGS_LID=ORGS.filter(o=>!ehEspecial(o.k));
+// Cores que o administrador pode escolher para uma organização: [nome, cor no modo claro, cor no modo escuro]
+const CORES_ORG=[['Amarelo','#c98f00','#f0c040'],['Roxo','#8a4fa3','#c79be0'],['Azul','#2d62b3','#7fa8ec'],['Verde','#2b8452','#6fcf97'],['Rosa','#c8436f','#f08bb0'],['Laranja','#c25a24','#f19a66'],['Ciano','#0e7490','#5fc8de'],['Cinza','#475569','#a9b6c9'],['Vinho','#9b2c3a','#f08a96'],['Índigo','#4f46b8','#a5a0f0'],['Marrom','#8a5a2b','#d6a670'],['Oliva','#5f7a1f','#b5d16a'],['Turquesa','#0f8a7e','#5fd3c4'],['Magenta','#a3307f','#e58ccb'],['Azul-céu','#1f7fb8','#7cc3ef']];
+const LSORG='agenda-orgs';
+function normOrg(r){if(!r)return null;const k=String(r.chave||'');if(!/^[a-z][a-z0-9-]{1,30}$/.test(k))return null;
+  const hx=v=>/^#[0-9a-f]{6}$/i.test(v||'')?String(v).toLowerCase():null,c=hx(r.cor),ce=hx(r.cor_escura),n=String(r.nome||'').replace(/[<>&"]/g,'').trim().slice(0,60);
+  if(!n||!c||!ce)return null;return{k,n,a:['a','o','as','os'].includes(r.artigo)?r.artigo:'a',c,ce,ativa:r.ativa!==false,ordem:Number(r.ordem)||50}}
+function aplicarOrgs(rows,salvar){
+  const l=(Array.isArray(rows)?rows:[]).map(normOrg).filter(Boolean).sort((x,y)=>x.ordem-y.ordem||x.n.localeCompare(y.n,'pt-BR'));
+  if(!l.length)return false;
+  ORGS.length=0;ORGS.push(...l);
+  [ORG,ARTG,COR].forEach(m=>{for(const k in m)delete m[k]});
+  ORGS.forEach(o=>{ORG[o.k]=o;ARTG[o.k]=o.a;COR[o.k]=o.c});
+  ORGS_LID.length=0;ORGS_LID.push(...ORGS.filter(o=>!ehEspecial(o.k)&&o.ativa));
+  if(filtro!=='todas'&&!ORG[filtro])filtro='todas';
+  cssOrgs();pintaSelOrgs();
+  if(salvar)try{localStorage.setItem(LSORG,JSON.stringify(rows))}catch(e){}
+  return true;
+}
+function cssOrgs(){let st=document.getElementById('orgcss');if(!st){st=document.createElement('style');st.id='orgcss';document.head.appendChild(st)}
+  const cl=ORGS.map(o=>`--o-${o.k}:${o.c}`).join(';'),ce=ORGS.map(o=>`--o-${o.k}:${o.ce}`).join(';');
+  st.textContent=`:root{${cl}}@media screen and (prefers-color-scheme:dark){:root:not([data-theme=light]){${ce}}}@media screen{:root[data-theme=dark]{${ce}}}`+ORGS.map(o=>`.o-${o.k}{--c:var(--o-${o.k})}`).join('')}
+const orgsVis=(l,extra)=>l.filter(o=>o.ativa||(extra||items).some(i=>i.org===o.k));
 const aOrg=k=>ARTG[k]+' '+ORG[k].n,daOrg=k=>({a:'da',o:'do',os:'dos',as:'das'})[ARTG[k]]+' '+ORG[k].n,naOrg=k=>({a:'na',o:'no',os:'nos',as:'nas'})[ARTG[k]]+' '+ORG[k].n;
 let ANO=2027,PRAZO='';const LSM='atividades-ala-2027-mes',LSOFF='agenda-copia';let offline=false;
 const VIEWS=['calendario','ano','organizacoes','cadastro','membros','pendentes','historico','numeros'];let planos={},rels={},verbas={},espRes=[],ajudas=[],ajudasOk=false,planoTmp=null;let ultBackup=null;let resps={},WHATS_AJUDA='',abrirDepois=null,chaveCriada=null,hist=[],histLim=200,histOrg='todas',histCarregando=false,histErro='';let pendOrg='todas',desigId=null,solics=[],avisosL=[],formModo='';
@@ -14,7 +37,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dim=m=>new Date(ANO,m+1,0).getDate();
 const plural=(n,a,b)=>n===1?`1 ${a}`:`${n} ${b}`;
-const orgOpts=(sel,todas)=>(todas?ORGS:ORGS.filter(o=>!ehEspecial(o.k))).map(o=>`<option value="${o.k}"${o.k===sel?' selected':''}>${o.n}</option>`).join('');
+const orgOpts=(sel,todas,tudo)=>ORGS.filter(o=>(todas||!ehEspecial(o.k))&&(tudo||o.ativa||o.k===sel)).map(o=>`<option value="${o.k}"${o.k===sel?' selected':''}>${o.n}${o.ativa?'':' (desativada)'}</option>`).join('');
 const CFG=window.AGENDA_CONFIG||{};
 const configurado=typeof CFG.SUPABASE_URL==='string'&&/^https:\/\/[a-z0-9]{15,}\.supabase\.co\/?$/.test(CFG.SUPABASE_URL)&&typeof CFG.SUPABASE_KEY==='string'&&CFG.SUPABASE_KEY.length>20&&!/SEU-PROJETO|COLE-AQUI/i.test(CFG.SUPABASE_URL+CFG.SUPABASE_KEY);
 const sb=configurado&&window.supabase?window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_KEY):null;
@@ -26,9 +49,18 @@ let view='calendario',filtro='todas',editId=null,undoItem=null,flash=null,toastT
 let mes=0;try{const s=Number(localStorage.getItem(LSM));if(Number.isInteger(s)&&s>=0&&s<12)mes=s}catch(e){}
 const now=new Date();if(now.getFullYear()===ANO)mes=now.getMonth();
 
-$('#filtro').innerHTML='<option value="todas">Todas as organizações</option>'+orgOpts('',true);
 $('#fmes').innerHTML=MESES.map((m,i)=>`<option value="${i}">${m}</option>`).join('');
-$('#forgs').innerHTML=ORGS.map(o=>`<label class="org o-${o.k}"><input type="radio" name="org" value="${o.k}"><span>${o.n}</span></label>`).join('');
+function pintaSelOrgs(){
+  const keep=(id,html)=>{const e=$(id);if(!e)return;const v=e.value;e.innerHTML=html;if([...e.options].some(o=>o.value===v))e.value=v};
+  keep('#filtro','<option value="todas">Todas as organizações</option>'+orgOpts(filtro==='todas'?'':filtro,true,true));
+  if(filtro==='todas')$('#filtro').value='todas';
+  keep('#eorg','<option value="todas">Todas as organizações</option>'+orgOpts('',true,true));
+  keep('#lorg','<option value="">Todas as organizações</option>'+orgOpts('',false));
+  const marc=(document.querySelector('input[name=org]:checked')||{}).value;
+  $('#forgs').innerHTML=ORGS.map(o=>`<label class="org o-${o.k}"><input type="radio" name="org" value="${o.k}"${o.k===marc?' checked':''}><span>${o.n}</span></label>`).join('');
+}
+pintaSelOrgs();
+try{const c=JSON.parse(localStorage.getItem(LSORG)||'null');if(c)aplicarOrgs(c,false)}catch(e){}
 
 /* ================= LOGIN ================= */
 let amodo='entrar';
@@ -54,6 +86,10 @@ function traduz(e){
   if(/provider is not enabled/i.test(m))return 'O login com Google ainda não foi ativado no Supabase.';
   if(/row-level security|42501/i.test(m))return 'Você não tem permissão para fazer isso.';
   if(/O prazo para propor atividades|outro ano|Ano inválido|Data do prazo|não existe nesse mês|Prazo muito curto|Este mês já passou|já está agendada|Só o administrador|Você só pode pedir|já respondida|Dados da alteração/i.test(m))return m;
+  if(/organizacoes_nome_unico|Já existe uma organização/i.test(m))return 'Já existe uma organização com esse nome.';
+  if(/violates foreign key constraint.*org/i.test(m))return 'Esta organização ainda tem atividades ou líderes ligados a ela (em algum ano). Desative em vez de excluir.';
+  if(/organizacoes_nome_seguro/i.test(m))return 'O nome não pode ter os caracteres < > & ou aspas.';
+  if(/desativada pelo administrador|não podem ser excluídas|Só administradores criam|O nome precisa/i.test(m))return m;
   if(/solicitacoes_uma_pendente|duplicate key/i.test(m))return 'Já existe um pedido pendente para esta atividade. Aguarde a resposta do administrador.';
   if(/horario_check/i.test(m))return 'Horário inválido. Use o formato 24 horas, de 00:00 a 23:59.';
   if(/Failed to fetch|NetworkError/i.test(m))return 'Sem conexão com o servidor. Verifique a internet.';
@@ -114,7 +150,8 @@ async function carregar(){
   if(!sb||!myId)return;
   const q=[sb.from('atividades').select('*').order('criado'),sb.from('admins').select('user_id,dono'),sb.from('solicitacoes').select('*').or('status.eq.pendente,visto.eq.false').order('criado'),sb.from('avisos').select('*').eq('visto',false).order('criado'),sb.from('config').select('chave,valor'),sb.from('responsaveis').select('*'),sb.from('config_priv').select('chave,valor'),sb.from('planos').select('*'),sb.from('relatorios').select('*'),sb.from('orcamento_org').select('*'),sb.rpc('espacos_reservados')];
   if(!isDono){q.push(sb.from('perfis').select('*').eq('id',myId).maybeSingle(),sb.from('aprovacoes').select('*').eq('user_id',myId).maybeSingle())}
-  const [a,ad,sl,av,cf,rsp,cpv,pl,rl,vb,er,pf,ap]=await Promise.all(q);
+  const [og,[a,ad,sl,av,cf,rsp,cpv,pl,rl,vb,er,pf,ap]]=await Promise.all([sb.from('organizacoes').select('*').order('ordem'),Promise.all(q)]);
+  if(og&&!og.error)aplicarOrgs(og.data,true);
   resps={};if(rsp&&!rsp.error)(rsp.data||[]).forEach(r=>{resps[String(r.atividade)]={sacerdocio:String(r.sacerdocio||'').slice(0,120),capela:String(r.capela||'').slice(0,120),limpeza:String(r.limpeza||'').slice(0,120),porNome:String(r.por_nome||'').slice(0,80),atualizado:Date.parse(r.atualizado)||0}});
   WHATS_AJUDA='';if(cpv&&!cpv.error)(cpv.data||[]).forEach(r=>{if(r.chave==='whats_ajuda')WHATS_AJUDA=String(r.valor||'').replace(/\D/g,'')});
   if(cf&&!cf.error)aplicarConfig(cf.data);
@@ -214,7 +251,7 @@ function vCalendario(){
   return `<div class="layout"><div>
     <div class="mnav"><button class="btn" type="button" data-act="prev" aria-label="Mês anterior"${mes===0?' disabled':''}>‹</button><b>${MESES[mes]} de ${ANO}</b><button class="btn" type="button" data-act="next" aria-label="Próximo mês"${mes===11?' disabled':''}>›</button></div>
     <div class="card cal"><div class="wk">${SEM.map(s=>`<span>${s}</span>`).join('')}</div><div class="days">${cells}</div></div>
-    <div class="legend">${ORGS.map(o=>`<span class="leg o-${o.k}"><i></i>${o.n}</span>`).join('')}</div>
+    <div class="legend">${orgsVis(ORGS,all).map(o=>`<span class="leg o-${o.k}"><i></i>${o.n}</span>`).join('')}</div>
   </div>
   <div class="col">
     <section class="card panel wait" id="waitbox"><h3>Aguardando data · ${MESES[mes]}</h3>
@@ -227,7 +264,7 @@ function vCalendario(){
       <div class="tiles"><div class="tile"><b>${all.length}</b><span>Atividades</span></div><div class="tile g"><b>${com.length}</b><span>Com data</span></div><div class="tile"><b>${all.length-com.length}</b><span>Aguardando</span></div></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
       <p class="small">${all.length?`${com.length} de ${all.length} atividades já têm dia definido (${pct}%).`:'Nenhuma atividade marcada neste mês.'}</p>
-      ${falta.length&&falta.length<ORGS.length?`<p class="small" style="margin-top:10px">Ainda sem atividade neste mês:</p><div class="miss">${falta.map(o=>`<span class="o-${o.k}">${o.n}</span>`).join('')}</div>`:''}
+      ${falta.length&&falta.length<ORGS_LID.length?`<p class="small" style="margin-top:10px">Ainda sem atividade neste mês:</p><div class="miss">${falta.map(o=>`<span class="o-${o.k}">${o.n}</span>`).join('')}</div>`:''}
     </section>
   </div></div>`;
 }
@@ -237,10 +274,67 @@ function vAno(){
     return `<section class="card"><h3><button type="button" data-act="goto" data-m="${mi}">${m}</button><small>${plural(l.length,'atividade','atividades')}</small></h3>${l.length?`<ul class="ag">${l.map(agRow).join('')}</ul>`:`<p class="empty">Nada marcado.</p>`}</section>`}).join('')}</div>`;
 }
 function vOrg(){
-  const tot=ORGS.map(o=>items.filter(i=>i.org===o.k).length);
-  return `<div class="card panel"><h3>Atividades por organização em ${ANO}</h3><div class="scroll"><table><thead><tr><th>Organização</th>${AB.map(a=>`<th>${a}</th>`).join('')}<th>Total</th></tr></thead><tbody>${ORGS.map((o,oi)=>`<tr><td><span class="dot o-${o.k}" style="color:var(--ink);font-size:14px">${o.n}</span></td>${MESES.map((_,mi)=>{const c=items.filter(i=>i.org===o.k&&i.mes===mi).length;return `<td class="${c?'':'z'}">${c||'·'}</td>`}).join('')}<td><b>${tot[oi]}</b></td></tr>`).join('')}</tbody></table></div>
-  <p class="small" style="margin-top:12px">Meses com “·” ainda não têm atividade daquela organização.</p></div>`;
+  const OV=orgsVis(ORGS);
+  const tot=OV.map(o=>items.filter(i=>i.org===o.k).length);
+  return `<div class="card panel"><h3>Atividades por organização em ${ANO}</h3><div class="scroll"><table><thead><tr><th>Organização</th>${AB.map(a=>`<th>${a}</th>`).join('')}<th>Total</th></tr></thead><tbody>${OV.map((o,oi)=>`<tr><td><span class="dot o-${o.k}" style="color:var(--ink);font-size:14px">${o.n}</span></td>${MESES.map((_,mi)=>{const c=items.filter(i=>i.org===o.k&&i.mes===mi).length;return `<td class="${c?'':'z'}">${c||'·'}</td>`}).join('')}<td><b>${tot[oi]}</b></td></tr>`).join('')}</tbody></table></div>
+  <p class="small" style="margin-top:12px">Meses com “·” ainda não têm atividade daquela organização.</p></div>${vOrgAdmin()}`;
 }
+/* ================= ORGANIZAÇÕES (só administradores) ================= */
+const DA_ART={a:'da',o:'do',as:'das',os:'dos'};
+function vOrgAdmin(){
+  if(!isAdmin)return '';
+  const lid=k=>Object.values(aprovs).filter(a=>a&&a.status==='aprovado'&&a.org===k).length;
+  const li=o=>{const n=acts.filter(i=>i.org===o.k).length,esp=ehEspecial(o.k);
+    return `<li class="${o.ativa?'':'off'}"><div class="oan"><span class="dot o-${o.k}">${o.n}</span>${o.ativa?'':'<span class="tag">Desativada</span>'}${esp?'<span class="tag info">Só administradores marcam</span>':''}</div>
+      <span class="small">${plural(n,'atividade','atividades')} em ${ANO}${isDono&&!esp?' · '+plural(lid(o.k),'líder','líderes'):''}</span>
+      <span class="oab"><button type="button" class="btn sm" data-oa="editar" data-k="${o.k}">Editar</button><button type="button" class="btn sm" data-oa="${o.ativa?'desativar':'reativar'}" data-k="${o.k}">${o.ativa?'Desativar':'Reativar'}</button>${esp?'':`<button type="button" class="btn sm" data-oa="excluir" data-k="${o.k}">Excluir</button>`}</span></li>`};
+  return `<section class="card panel orgadm" id="orgadm"><div class="oah"><div><h3>Gerenciar organizações</h3><p class="small" style="margin:4px 0 0">Só administradores veem esta parte. Crie, renomeie, mude a cor ou desative organizações. Uma organização desativada some das opções para novas atividades e cadastros, mas o que já foi marcado continua no calendário.</p></div><button type="button" class="btn pri" data-oa="nova">+ Nova organização</button></div>
+    <ul class="oal">${ORGS.map(li).join('')}</ul></section>`;
+}
+function formOrg(o){
+  const usadas=new Set(ORGS.filter(x=>!o||x.k!==o.k).map(x=>x.c));
+  const cores=CORES_ORG.slice();if(o&&!cores.some(c=>c[1]===o.c))cores.unshift(['Atual',o.c,o.ce]);
+  const sel=o?o.c:(cores.find(c=>!usadas.has(c[1]))||cores[0])[1];
+  const art=o?o.a:'a';
+  return `<div style="display:grid;gap:14px">
+    <div><label for="onome">Nome da organização</label><input id="onome" maxlength="60" autocomplete="off" placeholder="Ex.: Coro da Ala" value="${o?o.n:''}"></div>
+    <div><span class="lbl">Como se fala</span><div class="oart">${[['a','da'],['o','do'],['as','das'],['os','dos']].map(([v,t])=>`<label class="chip"><input type="radio" name="oart" value="${v}"${v===art?' checked':''}><span>${t}</span></label>`).join('')}</div>
+      <p class="small" id="oprev" style="margin:6px 0 0"></p></div>
+    <div><span class="lbl">Cor</span><div class="ocor" role="radiogroup" aria-label="Cor da organização">${cores.map(([n,c,ce])=>`<label title="${n}${usadas.has(c)?' (já usada)':''}"><input type="radio" name="ocor" value="${c}|${ce}" aria-label="${n}${usadas.has(c)?', já usada por outra organização':''}"${c===sel?' checked':''}><span style="--sw:${c}">${usadas.has(c)?'<i aria-hidden="true"></i>':''}</span></label>`).join('')}</div>
+      <p class="small" style="margin:6px 0 0">As cores com ponto branco já são usadas por outra organização. No modo escuro o site usa um tom mais claro da mesma cor.</p></div>
+  </div>`;
+}
+function prevOrg(){const n=($('#onome')||{}).value||'…',a=(document.querySelector('input[name=oart]:checked')||{}).value||'a';const p=$('#oprev');if(p)p.textContent=`Vai aparecer assim: “Presidente ${DA_ART[a]} ${n.trim()||'…'}”.`}
+function lerFormOrg(){
+  const nome=$('#onome').value.replace(/\s+/g,' ').trim(),artigo=(document.querySelector('input[name=oart]:checked')||{}).value||'a',cv=((document.querySelector('input[name=ocor]:checked')||{}).value||'').split('|');
+  if(nome.length<2){$('#qerr').textContent='Escreva o nome da organização.';$('#onome').focus();return null}
+  if(/[<>&"]/.test(nome)){$('#qerr').textContent='O nome não pode ter os caracteres < > & ou aspas.';$('#onome').focus();return null}
+  if(cv.length!==2){$('#qerr').textContent='Escolha uma cor.';return null}
+  return{nome,artigo,cor:cv[0],cor_escura:cv[1]};
+}
+function abrirFormOrg(o){
+  pergunta({titulo:o?`Editar ${o.n}`:'Nova organização',html:formOrg(o),ok:o?'Salvar':'Criar organização',acao:async()=>{
+    const d=lerFormOrg();if(!d)return false;
+    const dup=ORGS.find(x=>x.n.toLowerCase()===d.nome.toLowerCase()&&(!o||x.k!==o.k));if(dup){$('#qerr').textContent='Já existe uma organização com esse nome.';return false}
+    const r=o?await exec(sb.from('organizacoes').update(d).eq('chave',o.k)):await exec(sb.rpc('criar_organizacao',{p_nome:d.nome,p_artigo:d.artigo,p_cor:d.cor,p_cor_escura:d.cor_escura}));
+    if(!r){$('#qerr').textContent=$('#ferr').textContent;return false}
+    toast(o?'Organização atualizada.':`✅ ${d.nome} criada. Ela já aparece para os líderes se cadastrarem.`);await carregar();return true}});
+  prevOrg();$('#onome').addEventListener('input',prevOrg);document.querySelectorAll('input[name=oart]').forEach(r=>r.addEventListener('change',prevOrg));
+}
+$('#view').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-oa]');if(!b||!isAdmin||busy)return;
+  const ac=b.dataset.oa,o=ORG[b.dataset.k];
+  if(ac==='nova')return abrirFormOrg(null);
+  if(!o)return;
+  if(ac==='editar')return abrirFormOrg(o);
+  if(ac==='reativar'){busy=true;const r=await exec(sb.from('organizacoes').update({ativa:true}).eq('chave',o.k));busy=false;if(r){toast(`${o.n} reativada.`);await carregar()}return}
+  if(ac==='desativar')return pergunta({titulo:`Desativar ${o.n}?`,html:`<p style="margin:0 0 10px">${o.n} some das opções para <b>novas atividades</b> e <b>novos cadastros</b>. Os líderes dela não conseguem propor atividades novas.</p><p class="small" style="margin:0">Nada é apagado: as atividades já marcadas continuam no calendário, no link público e no histórico. Você pode reativar quando quiser.</p>`,ok:'Desativar',acao:async()=>{const r=await exec(sb.from('organizacoes').update({ativa:false}).eq('chave',o.k));if(!r){$('#qerr').textContent=$('#ferr').textContent;return false}toast(`${o.n} desativada.`);await carregar();return true}});
+  if(ac==='excluir'){
+    const n=acts.filter(i=>i.org===o.k).length,l=Object.values(aprovs).filter(a=>a&&a.org===o.k).length+Object.values(membros).filter(m=>m&&m.org===o.k).length;
+    if(n||l)return pergunta({titulo:`Não dá para excluir ${o.n}`,html:`<p style="margin:0 0 10px">Ela ainda tem ${[n?plural(n,'atividade','atividades')+' em '+ANO:'',l?'líderes cadastrados':''].filter(Boolean).join(' e ')}. Excluir apagaria esse histórico.</p><p class="small" style="margin:0">Use <b>Desativar</b>: ela some das opções novas e o que já existe continua guardado.</p>`,ok:'Desativar em vez disso',acao:async()=>{const r=await exec(sb.from('organizacoes').update({ativa:false}).eq('chave',o.k));if(!r){$('#qerr').textContent=$('#ferr').textContent;return false}toast(`${o.n} desativada.`);await carregar();return true}});
+    return pergunta({titulo:`Excluir ${o.n}?`,html:`<p style="margin:0 0 10px">A organização será apagada de vez. Ela não tem atividades nem líderes, então nada mais é perdido.</p><p class="small" style="margin:0">A verba anual dela, se houver, também é apagada. A exclusão fica registrada no Histórico.</p>`,ok:'Excluir organização',perigo:true,acao:async()=>{const r=await exec(sb.from('organizacoes').delete().eq('chave',o.k));if(!r){$('#qerr').textContent=$('#ferr').textContent;return false}toast(`${o.n} excluída.`);await carregar();return true}});
+  }
+});
 function stPill(){const p=papel();return p==='aprovado'?`<span class="st ok">Aprovado · ${ORG[minhaOrg()].n}</span>`:p==='recusado'?'<span class="st no">Cadastro recusado</span>':p==='pendente'?'<span class="st">Aguardando aprovação</span>':''}
 function vCadastro(){
   const p=papel();
@@ -514,7 +608,7 @@ function openForm(it){
   const editavel=['novo','admin','pedido','direto'].includes(formModo);
   document.querySelectorAll('#form input,#form select,#form textarea').forEach(e=>e.disabled=!editavel);
   document.querySelectorAll('input[name=org]').forEach(r=>{r.checked=it?r.value===it.org:mo?r.value===mo:filtro!=='todas'&&r.value===filtro;if(formModo==='pedido')r.disabled=true;else if(mo&&editavel&&!isAdmin)r.disabled=r.value!==mo});
-  document.querySelectorAll('#forgs label').forEach(l=>{const v=l.querySelector('input').value;l.hidden=ehEspecial(v)&&!isAdmin&&!(it&&it.org===v)});
+  document.querySelectorAll('#forgs label').forEach(l=>{const v=l.querySelector('input').value,atual=!!(it&&it.org===v);l.hidden=!atual&&((ehEspecial(v)&&!isAdmin)||!(ORG[v]&&ORG[v].ativa))});
   $('#fmotivow').hidden=formModo!=='pedido';
   pintaResp(it);pintaPlano(it);pintaRel(it);
   $('#fdel').hidden=!['admin','pedido','direto'].includes(formModo);$('#fdel').textContent=formModo==='pedido'?'Pedir cancelamento':'Excluir';
@@ -692,10 +786,8 @@ window.addEventListener('hashchange',route);
 
 /* ================= EXPORTAR (PDF / PNG) ================= */
 const PERIODOS=[{k:'ano',n:'Ano inteiro',m:[0,1,2,3,4,5,6,7,8,9,10,11]},{k:'t1',n:'1º trimestre',m:[0,1,2]},{k:'t2',n:'2º trimestre',m:[3,4,5]},{k:'t3',n:'3º trimestre',m:[6,7,8]},{k:'t4',n:'4º trimestre',m:[9,10,11]},{k:'meses',n:'Escolher meses',m:null}];
-const COR={primaria:'#c98f00',socorro:'#8a4fa3',elderes:'#2d62b3',rapazes:'#2b8452',mocas:'#c8436f',escola:'#c25a24',estaca:'#0e7490',geral:'#475569'};
 const PINE='#163f3a',INK='#17211f',MUTE='#62716e',LINE='#dde3e1',SOFT='#f4f7f6';
 const FONT='Inter, "Segoe UI", Roboto, Arial, sans-serif';
-$('#eorg').innerHTML='<option value="todas">Todas as organizações</option>'+orgOpts('',true);
 $('#eper').innerHTML=PERIODOS.map((p,i)=>`<label class="chip"><input type="radio" name="eper" value="${p.k}"${i===0?' checked':''}><span>${p.n}</span></label>`).join('');
 $('#emeses').innerHTML=AB.map((a,i)=>`<label class="chip"><input type="checkbox" name="emes" value="${i}"><span>${a}</span></label>`).join('');
 function exSel(){
@@ -869,7 +961,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#eov').classList.
 /* ================= LINK PÚBLICO ================= */
 const LINK_PUBLICO=location.origin+'/publico/';
 $('#lurl').value=LINK_PUBLICO;$('#labrir').href=LINK_PUBLICO;
-$('#lorg').innerHTML='<option value="">Todas as organizações</option>'+orgOpts('',false);
 function icsUrl(org){return location.origin+(org?'/agenda/'+org+'.ics':'/agenda.ics')}
 function pintaAssinar(){const u=icsUrl($('#lorg').value),w=u.replace(/^https?:/,'webcal:');$('#lical').href=w;$('#lgoogle').href='https://calendar.google.com/calendar/render?cid='+encodeURIComponent(w)}
 pintaAssinar();$('#lorg').addEventListener('change',pintaAssinar);
@@ -893,7 +984,7 @@ function vHistorico(){
   if(!isAdmin)return `<div class="card cad"><p class="small">Só administradores veem esta tela.</p></div>`;
   const qd=o=>o?(o.mes===null?'':o.dia?`${o.dia} de ${MESES[o.mes]}`:`${MESES[o.mes]} (dia a definir)`)+(o.horario?' às '+o.horario:''):'';
   const lista=hist.filter(h=>histOrg==='todas'||h.org===histOrg);
-  const filtros=`<div class="histf"><select class="sel" id="historg" aria-label="Filtrar histórico por organização"><option value="todas">Todas as organizações</option>${orgOpts(histOrg==='todas'?'':histOrg,true)}</select><span class="small">${histCarregando?'Carregando…':plural(lista.length,'registro','registros')}</span></div>`;
+  const filtros=`<div class="histf"><select class="sel" id="historg" aria-label="Filtrar histórico por organização"><option value="todas">Todas as organizações</option>${orgOpts(histOrg==='todas'?'':histOrg,true,true)}</select><span class="small">${histCarregando?'Carregando…':plural(lista.length,'registro','registros')}</span></div>`;
   if(histErro)return filtros+`<div class="card cad"><p class="small">Não foi possível carregar o histórico: ${esc(histErro)}</p></div>`;
   if(!lista.length)return filtros+`<div class="card cad"><p class="empty">${histCarregando?'Carregando…':'Nenhuma mudança registrada ainda.'}</p></div>`;
   let dAnt='',html='';
@@ -1103,10 +1194,11 @@ function vNumeros(){
   const L=items.filter(i=>!ehEspecial(i.org)),pas=L.filter(i=>i.dia&&diasPara(i)<0),vence=L.filter(i=>i.dia&&diasPara(i)<3);
   const noPrazo=i=>{const r=resps[i.id];if(!r||respFalta(i).length)return false;return r.atualizado<=new Date(ANO,i.mes,i.dia-3,23,59,59).getTime()};
   const relOk=pas.filter(i=>rels[i.id]),real=relOk.filter(i=>rels[i.id].realizada),pres=real.reduce((t,i)=>t+(rels[i.id].presenca||0),0);
-  const totVerba=ORGS_LID.reduce((t,o)=>t+(verbas[o.k]||0),0),totComp=ORGS_LID.filter(o=>verbas[o.k]!=null).reduce((t,o)=>t+comprometidoOrg(o.k),0),totPrev=ORGS_LID.reduce((t,o)=>t+previstoOrg(o.k),0),totGasto=ORGS_LID.reduce((t,o)=>t+gastoOrg(o.k),0);
+  const LID=orgsVis(ORGS.filter(o=>!ehEspecial(o.k)),L);
+  const totVerba=LID.reduce((t,o)=>t+(verbas[o.k]||0),0),totComp=LID.filter(o=>verbas[o.k]!=null).reduce((t,o)=>t+comprometidoOrg(o.k),0),totPrev=LID.reduce((t,o)=>t+previstoOrg(o.k),0),totGasto=LID.reduce((t,o)=>t+gastoOrg(o.k),0);
   const tile=(v,l,c)=>`<div class="tile${c?' '+c:''}"><b>${v}</b><span>${l}</span></div>`;
   const porMes=MESES.map((_,m)=>L.filter(i=>i.mes===m).length),mx=Math.max(1,...porMes);
-  const rows=ORGS_LID.map(o=>{const l=L.filter(i=>i.org===o.k),p=pas.filter(i=>i.org===o.k),vc=vence.filter(i=>i.org===o.k),v=verbas[o.k],pv=previstoOrg(o.k),gs=gastoOrg(o.k);
+  const rows=LID.map(o=>{const l=L.filter(i=>i.org===o.k),p=pas.filter(i=>i.org===o.k),vc=vence.filter(i=>i.org===o.k),v=verbas[o.k],pv=previstoOrg(o.k),gs=gastoOrg(o.k);
     return `<tr><td><span class="dot o-${o.k}" style="color:var(--ink);font-size:14px">${o.n}</span></td><td class="r">${l.length}</td><td class="r">${l.filter(i=>i.dia).length}</td><td class="r">${vc.length?`${vc.filter(noPrazo).length}/${vc.length}`:'—'}</td><td class="r">${ajudasOk?ajudas.filter(h=>h.org===o.k).length:'…'}</td><td class="r">${p.length?`${p.filter(i=>rels[i.id]).length}/${p.length}`:'—'}</td><td class="r"><input data-verba="${o.k}" inputmode="decimal" maxlength="12" aria-label="Verba anual ${daOrg(o.k)}" value="${esc(v!=null?fmtNum(v):'')}" placeholder="0,00"></td><td class="r">${reais(pv)}</td><td class="r">${reais(gs)}</td><td class="r">${v!=null?`<b style="color:${v-comprometidoOrg(o.k)<0?'#c0392b':'inherit'}">${reais(v-comprometidoOrg(o.k))}</b>`:'—'}</td></tr>`}).join('');
   return `<div class="pend">
     <div class="ntiles">${tile(L.length,'Atividades da ala')}${tile(L.filter(i=>i.dia).length,'Com data','g')}${tile(`${relOk.length}/${pas.length}`,'Relatórios entregues')}${tile(pres,'Pessoas nas atividades realizadas')}${tile(ajudasOk?ajudas.length:'…','Pedidos de ajuda')}${tile(reais(totGasto),'Gasto real no ano')}</div>
@@ -1125,7 +1217,7 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='verbaform')return
 });
 
 /* ================= QUEM SOU / BOAS-VINDAS ================= */
-const FEM=['primaria','socorro','mocas'];
+const FEM=['primaria','socorro','mocas'],MASC=['elderes','rapazes','escola'];
 function nomeCurto(n){const w=String(n||'').trim().split(/\s+/).filter(Boolean);return w.length>1?w[0]+' '+w[w.length-1]:(w[0]||'')}
 function quemSou(){
   const p=papel(),org=minhaAprov&&minhaAprov.status==='aprovado'&&ORG[minhaAprov.org]?minhaAprov.org:'';
@@ -1140,7 +1232,7 @@ function quemSou(){
   else if(p==='sem-cadastro')tit='Complete seu cadastro';
   else tit='…';
   const ini=nome.split(' ').map(x=>x[0]||'').join('').toUpperCase().slice(0,2)||'?';
-  return{nome,tit,pres,org,ini,saud:org?(FEM.includes(org)?'Bem-vinda':'Bem-vindo'):'Boas-vindas'};
+  return{nome,tit,pres,org,ini,saud:org&&FEM.includes(org)?'Bem-vinda':org&&MASC.includes(org)?'Bem-vindo':'Boas-vindas'};
 }
 function pintaQuem(){
   const q=$('#quem');if(!myId){q.hidden=true;return}
